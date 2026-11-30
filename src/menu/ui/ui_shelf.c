@@ -517,8 +517,12 @@ static void draw_folder(void) {
     bitmap_t bm = text_bitmap(T_FOLDER, FOLDER_W);
     bitmap_rect_fill(&bm, 0, 0, FOLDER_W * 8, TEXT_H * 8, BITMAP_COLOR_4BPP(0));
     if (f_getcwd(buf, sizeof(buf)) == FR_OK) {
-        char *folder = strrchr(buf, '/');
-        folder = folder ? folder + 1 : buf;
+        // The last part of the path ("/" shows nothing).
+        char *folder = buf;
+        for (char *p = buf; *p; p++) {
+            if (*p == '/')
+                folder = p + 1;
+        }
         uint16_t w = bitmapfont_get_string_width(folder, FOLDER_W * 8);
         bitmapfont_draw_string(&bm, FOLDER_W * 8 - w, 4, folder, FOLDER_W * 8);
     }
