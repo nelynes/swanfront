@@ -93,8 +93,8 @@
 #define COUNT_W 8
 #define COUNT_COL 1
 #define T_FOLDER (T_COUNT + COUNT_W * TEXT_H)
-#define FOLDER_W 8
-#define FOLDER_COL 19
+#define FOLDER_W 10
+#define FOLDER_COL 17
 #define T_LABEL (T_FOLDER + FOLDER_W * TEXT_H)
 #define SLOTS 4
 #define T_BG 512
@@ -172,8 +172,21 @@ static int16_t find_cart(int16_t pos, int16_t dir) {
     return -1;
 }
 
+DEFINE_STRING_LOCAL(s_shelf_system_dir, "/NILESWAN");
+
+// The menu's own folder (MENU.WS, fonts, ...) is never a shelf.
+static bool in_system_dir(void) {
+    char path[FF_LFN_BUF + 1];
+    if (f_getcwd(path, sizeof(path)) != FR_OK)
+        return false;
+    uint8_t n = sizeof("/NILESWAN") - 1;
+    if (strncasecmp(path, s_shelf_system_dir, n))
+        return false;
+    return path[n] == 0 || path[n] == '/';
+}
+
 bool ui_shelf_available(uint16_t count) {
-    if (!ws_system_is_color_active())
+    if (!ws_system_is_color_active() || in_system_dir())
         return false;
     entry_count = count;
     return find_cart(0, 1) >= 0;

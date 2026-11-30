@@ -119,7 +119,10 @@ def desk():
     wood = Image.open(SRC / 'wood.png').convert('RGB')
     wood = wood.resize((SCREEN_W, round(wood.height * SCREEN_W / wood.width)), Image.LANCZOS)
     top = (wood.height - DESK_ROWS * 8) // 2
-    return wood.crop((0, top, SCREEN_W, top + DESK_ROWS * 8))
+    wood = wood.crop((0, top, SCREEN_W, top + DESK_ROWS * 8))
+    # Slot's desk is drawn for a backlit screen; the WonderSwan Color's and
+    # SwanCrystal's LCDs show it almost black. Lift it (gamma, then gain).
+    return wood.point(lambda v: min(255, round(255 * (v / 255) ** DESK_GAMMA * DESK_GAIN)))
 
 
 def strip():
@@ -180,28 +183,33 @@ def cart_levels(stamp):
     return levels, lo, hi
 
 
-def tint(lo, hi, base, gain, dim=1.0, levels=15):
-    """Palette for a cart shell: grey level -> plastic colour."""
+def tint(dark, light, dim=1.0, levels=15):
+    """Palette for a cart shell: grey levels 1..levels, from its shadow colour to its highlight."""
     pal = [(0, 0, 0)]
     for i in range(1, levels + 1):
-        g = lo + (hi - lo) * (i - 1) / (levels - 1)
-        c = tuple(max(0, min(255, (b + g * k) * dim)) for b, k in zip(base, gain))
+        t = (i - 1) / (levels - 1)
+        c = tuple(min(255, (d + (l - d) * t) * dim) for d, l in zip(dark, light))
         pal.append(to12(c))
     return pal
 
 
-def decal_pal(lo, hi, base, gain, board, dim=1.0):
-    pal = tint(lo, hi, base, gain, dim, 7)
-    return pal + [to12(tuple(v * dim for v in c)) for c in board]
+def decal_pal(dark, light, board, dim=1.0):
+    pal = tint(dark, light, dim, 7)
+    return pal + [to12(tuple(min(255, v * BOARD_GAIN * dim) for v in c)) for c in board]
 
 
 # The WonderSwan's black shell for .ws games, and a smoky clear shell for
 # .wsc games (slotPlus draws the board through it; here it is just tinted).
+# (shadow, highlight) for each. These are bright for what they are, because
+# the consoles' LCDs are dark.
 SHELLS = [
-    ((8, 8, 10), (0.42, 0.42, 0.45)),      # ws
-    ((34, 40, 54), (0.55, 0.60, 0.68)),    # wsc
+    ((34, 34, 40), (165, 165, 175)),       # ws: black plastic
+    ((70, 80, 104), (210, 216, 232)),      # wsc: smoky clear
 ]
 DIM = 0.62
+DESK_GAMMA = 0.85
+DESK_GAIN = 1.9
+BOARD_GAIN = 1.25
 
 
 # ---------------------------------------------------------------- output
@@ -247,9 +255,9 @@ def build():
                 pix = cut(levels, tx, ty)
                 cart_map.append(CELL_EMPTY if pix == blank else frame.add(pix))
 
-    cart_pals = ([tint(lo, hi, b, k) for b, k in SHELLS] + [tint(lo, hi, b, k, DIM) for b, k in SHELLS]
-                 + [decal_pal(lo, hi, b, k, board) for b, k in SHELLS]
-                 + [decal_pal(lo, hi, b, k, board, DIM) for b, k in SHELLS])
+    cart_pals = ([tint(d, l) for d, l in SHELLS] + [tint(d, l, DIM) for d, l in SHELLS]
+                 + [decal_pal(d, l, board) for d, l in SHELLS]
+                 + [decal_pal(d, l, board, DIM) for d, l in SHELLS])
     return dict(bg=bg, bg_map=bg_map, bg_pals=[[(0, 0, 0)] + desk_pal, [(0, 0, 0)] + strip_pal],
                 frame=frame, cart_map=cart_map, cart_pals=cart_pals,
                 levels=levels, desk_idx=desk_idx, strip_idx=strip_idx)
