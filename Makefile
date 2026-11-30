@@ -73,6 +73,10 @@ SOURCES_LANG	:= $(shell find -L lang)
 
 SOURCES_CBIN += build/bootstub.bin build/font_tiny8.bin build/font_tiny16.bin
 
+# Shelf view art, converted from assets/shelf/ by tools/shelf/make_art.py
+SHELF_ART_DIR	:= $(BUILDDIR)/shelf
+INCLUDEDIRS	+= $(SHELF_ART_DIR)
+
 # Compiler and linker flags
 # -------------------------
 
@@ -99,7 +103,8 @@ BUILDROMFLAGS	:= -c src/menu/wfconfig.toml --trim
 
 OBJS_ASSETS	:= $(addsuffix .o,$(addprefix $(BUILDDIR)/,$(SOURCES_CBIN))) \
 		   $(addsuffix .o,$(addprefix $(BUILDDIR)/,$(SOURCES_WFPROCESS))) \
-		   $(BUILDDIR)/assets/menu/lang_gen.o
+		   $(BUILDDIR)/assets/menu/lang_gen.o \
+		   $(SHELF_ART_DIR)/shelf_art.o
 
 OBJS_SOURCES	:= $(addsuffix .o,$(addprefix $(BUILDDIR)/,$(SOURCES_S))) \
 		   $(addsuffix .o,$(addprefix $(BUILDDIR)/,$(SOURCES_C)))
@@ -252,6 +257,16 @@ $(BUILDDIR)/%.bin.o $(BUILDDIR)/%_bin.h : %.bin
 	@$(MKDIR) -p $(@D)
 	$(_V)$(WF)/bin/wf-bin2s --address-space __far --section ".rom0_ff.bootstub" $(@D) $<
 	$(_V)$(CC) $(CFLAGS) -MMD -MP -c -o $(BUILDDIR)/$*.bin.o $(BUILDDIR)/$*_bin.s
+
+$(SHELF_ART_DIR)/shelf_art.c: tools/shelf/make_art.py $(wildcard assets/shelf/*.png)
+	@$(MKDIR) -p $(@D)
+	$(_V)$(PYTHON3) tools/shelf/make_art.py --out $(SHELF_ART_DIR)
+
+$(SHELF_ART_DIR)/shelf_art.h: $(SHELF_ART_DIR)/shelf_art.c ;
+
+$(SHELF_ART_DIR)/shelf_art.o: $(SHELF_ART_DIR)/shelf_art.c
+	@echo "  CC      $<"
+	$(_V)$(CC) $(CFLAGS) -MMD -MP -c -o $@ $<
 
 $(BUILDDIR)/assets/menu/lang_gen.o $(BUILDDIR)/assets/menu/lang_gen.h : $(SOURCES_LANG)
 	@echo "  LANG"

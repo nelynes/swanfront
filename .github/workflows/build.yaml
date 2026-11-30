@@ -2,8 +2,10 @@ name: Build
 
 on:
   push:
-    branches: [ main ]
+    branches: [ '**' ]
+    tags: [ 'v*' ]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -25,11 +27,41 @@ jobs:
       - name: Configure PATH
         run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
+      - name: Test Shelf tools
+        run: python3 tools/shelf/test_shelf_tools.py
+
       - name: Build
         run: make dist
+
+      - name: Add Shelf files
+        run: |
+          mkdir -p dist/NILESWAN/SHELF
+          cp tools/shelf/make_pack.py tools/shelf/README.txt dist/NILESWAN/SHELF/
 
       - name: Archive
         uses: actions/upload-artifact@v7
         with:
-          name: swanshell
+          name: swanfront
           path: dist/*
+
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: swanfront
+          path: dist
+
+      - name: Draft a release with the zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist && zip -r "../swanfront-${GITHUB_REF_NAME}.zip" . && cd ..
+          gh release create "$GITHUB_REF_NAME" "swanfront-${GITHUB_REF_NAME}.zip" \
+            --repo "$GITHUB_REPOSITORY" --draft --title "SwanFront $GITHUB_REF_NAME" \
+            --notes "See CHANGELOG.md for what's new."

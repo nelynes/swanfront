@@ -35,11 +35,15 @@
 #include "strings.h"
 #include "ui.h"
 #include "ui/ui_file_selector.h"
+#include "ui/ui_shelf.h"
 #include "ui_dialog.h"
 #include "ui_selector.h"
 #include "plugin/plugin.h"
 #include "../../../build/menu/assets/menu/icons.h"
 #include "lang.h"
+
+// Set when B leaves the shelf for the list; cleared on changing folder.
+static bool shelf_suppressed = false;
 
 #define COMPARE(a, b) (((a) == (b)) ? 0 : (((a) < (b)) ? -1 : 1))
 
@@ -240,7 +244,7 @@ void ui_file_selector(void) {
 rescan_directory:
     config.draw = ui_file_selector_draw;
     config.key_mask = WS_KEY_A | WS_KEY_B | WS_KEY_START;
-    config.style = settings.file_view;
+    config.style = settings.file_view == SETTING_FILE_VIEW_SHELF ? UI_SELECTOR_STYLE_16 : settings.file_view;
 
     outportb(WS_CART_BANK_FLASH_PORT, WS_CART_BANK_FLASH_DISABLE);
     if (reinit_ui) {
@@ -299,10 +303,22 @@ rescan_directory:
     reinit_ui = false;
     reinit_dirs = false;
 
+    if (settings.file_view == SETTING_FILE_VIEW_SHELF && !shelf_suppressed && ui_shelf_available(config.count)) {
+        uint16_t shelf_result = ui_shelf(&config.offset, config.count);
+        path_depth[path_depth_pos] = config.offset;
+        reinit_ui = true;
+        if (shelf_result == UI_SHELF_RESCAN)
+            reinit_dirs = true;
+        else
+            shelf_suppressed = true;
+        goto rescan_directory;
+    }
+
     while (true) {
         uint16_t keys_pressed = ui_selector(&config);
 
         if (keys_pressed == UI_SELECTOR_RELOAD_REQUESTED) {
+            shelf_suppressed = false;
             reinit_ui = true;
             reinit_dirs = true;
             path_depth[path_depth_pos] = config.offset;
@@ -316,6 +332,7 @@ rescan_directory:
             if (fno->fno.fattrib & AM_DIR) {
                 path_depth[++path_depth_pos] = 0;
                 f_chdir(strbuf);
+                shelf_suppressed = false;
                 reinit_ui = true;
                 reinit_dirs = true;
                 goto rescan_directory;
@@ -344,6 +361,7 @@ rescan_directory:
         if (keys_pressed & WS_KEY_B) {
             strcpy(strbuf, s_dotdot);
             f_chdir(strbuf);
+            shelf_suppressed = false;
             if (path_depth_pos) path_depth_pos--;
             reinit_ui = true;
             reinit_dirs = true;

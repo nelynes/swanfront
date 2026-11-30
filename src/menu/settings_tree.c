@@ -144,11 +144,12 @@ static const setting_t __far setting_file_initial_path = {
 
 static const uint16_t __wf_rom settings_file_view_name_table[] = {
     LK_SETTINGS_FILE_VIEW_LARGE,
-    LK_SETTINGS_FILE_VIEW_SMALL
+    LK_SETTINGS_FILE_VIEW_SMALL,
+    LK_SETTINGS_FILE_VIEW_SHELF
 };
 
 static void settings_file_view_name(uint16_t value, char *buf, int buf_len) {
-    strncpy(buf, lang_keys[settings_file_view_name_table[value & 1]], buf_len);
+    strncpy(buf, lang_keys[settings_file_view_name_table[value <= SETTING_FILE_VIEW_SHELF ? value : 0]], buf_len);
 }
 
 static const setting_t __far setting_file_view = {
@@ -160,7 +161,7 @@ static const setting_t __far setting_file_view = {
     NULL,
     .choice = {
         &(ws_ptr_far_static_cast(&settings)->file_view),
-        0, 1,
+        0, SETTING_FILE_VIEW_SHELF,
         0, 0xFF,
         NULL,
         settings_file_view_name

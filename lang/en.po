@@ -110,8 +110,11 @@ msgstr "Large list"
 msgid "SETTINGS_FILE_VIEW_SMALL"
 msgstr "Small list"
 
+msgid "SETTINGS_FILE_VIEW_SHELF"
+msgstr "Shelf"
+
 msgid "SETTINGS_FILE_VIEW_HELP"
-msgstr "Selects the method of listing files in the file browser."
+msgstr "Selects the method of listing files in the file browser. Shelf shows a folder's games as carts (colour consoles only)."
 
 msgid "SETTINGS_FILE_HIDE_ICONS_KEY"
 msgstr "Hide icons"
