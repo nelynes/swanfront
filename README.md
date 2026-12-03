@@ -47,6 +47,14 @@ Out of the box, each cart shows the game's name on a plain label. For real label
 - With `--roms`, a label also finds its game by the game's own footer, so it keeps working if you rename the file.
 - You need Python 3 and Pillow (`pip install pillow`). The script is also in the release, in `NILESWAN/SHELF/`.
 
+It also reads art sets laid out like [slotPlus-art](https://github.com/nelynes/slotPlus-art), where each picture is named by its game's CRC32 (`WS/support-texture/<CRC32>.png`). Give it libretro's No-Intro lists for the names, and your games to match them by checksum, whatever they're called:
+
+    python3 tools/shelf/make_pack.py --art-set slotPlus-art/WS \
+        --dat "Bandai - WonderSwan.dat" --dat "Bandai - WonderSwan Color.dat" \
+        --roms /path/to/your/games -o LABELS.BIN
+
+The `.dat` files are in [libretro-database](https://github.com/libretro/libretro-database/tree/master/metadat/no-intro). Without `--roms`, carts find their labels only when the files keep their No-Intro names.
+
 SwanFront doesn't come with label art.
 
 ## How it works

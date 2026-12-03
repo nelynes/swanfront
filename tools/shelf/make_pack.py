@@ -3,6 +3,8 @@
 """Build a label pack for the Shelf view.
 
     tools/shelf/make_pack.py --labels Labels/WS --roms /media/sd/Games -o LABELS.BIN
+    tools/shelf/make_pack.py --art-set slotPlus-art/WS --dat "Bandai - WonderSwan.dat" \
+        --dat "Bandai - WonderSwan Color.dat" [--roms /media/sd] -o LABELS.BIN
 
 Copy the result to NILESWAN/SHELF/LABELS.BIN on the storage card.
 
@@ -10,6 +12,11 @@ Labels are PNG or JPEG pictures named after the game, like slotPlus's
 Labels/WS folder: "Klonoa - Moonlight Museum (Japan).png" labels
 "Klonoa - Moonlight Museum (Japan).wsc". Any size works; each is scaled to
 cover the cart's 104x40 label and cropped, then cut down to 15 colours.
+
+Or use an art set laid out like slotPlus-art (https://github.com/nelynes/slotPlus-art):
+pictures named by the ROM's CRC32 in WS/support-texture/. No-Intro .dat files
+(from libretro-database, metadat/no-intro/) give the names for those checksums;
+with --roms, your own games are matched by checksum too, whatever they're called.
 
 Each label is found on the cart in one of two ways:
   - by the game's ROM footer (the last 16 bytes of the file), so a label
@@ -31,6 +38,7 @@ a-z (and nothing else changed), as UTF-8.
 """
 
 import argparse
+import re
 import struct
 import sys
 import zlib
@@ -90,19 +98,62 @@ def encode(img):
     return bytes(out)
 
 
+def read_dats(paths):
+    """No-Intro .dat files (clrmamepro format) -> {CRC32: [file stems]}."""
+    names = {}
+    for path in paths:
+        text = Path(path).read_text(encoding='utf-8', errors='replace')
+        for m in re.finditer(r'rom \( name "(.*?)" size \d+ crc ([0-9A-Fa-f]{8})', text):
+            names.setdefault(int(m.group(2), 16), []).append(Path(m.group(1)).stem)
+    return names
+
+
+def art_set_pictures(folder):
+    """slotPlus-art layout: <CRC32>.png in support-texture/ (or WS/support-texture/)."""
+    for sub in (folder / 'support-texture', folder / 'WS' / 'support-texture', folder):
+        if sub.is_dir():
+            pics = {}
+            for p in sub.iterdir():
+                if p.suffix.lower() in PIC_EXTS and re.fullmatch(r'[0-9A-Fa-f]{8}', p.stem):
+                    pics[int(p.stem, 16)] = p
+            if pics:
+                return pics
+    return {}
+
+
+def rom_crc(path):
+    crc = 0
+    with open(path, 'rb') as f:
+        while chunk := f.read(1 << 20):
+            crc = zlib.crc32(chunk, crc)
+    return crc
+
+
 def main():
     ap = argparse.ArgumentParser(description='Build a Shelf label pack (LABELS.BIN).')
-    ap.add_argument('--labels', type=Path, required=True, help='folder of label pictures')
-    ap.add_argument('--roms', type=Path, help='folder of games, to match labels by ROM footer too')
+    ap.add_argument('--labels', type=Path, help='folder of label pictures named after the games')
+    ap.add_argument('--art-set', type=Path,
+                    help='slotPlus-art style folder: pictures named by the ROM\'s CRC32 (support-texture/)')
+    ap.add_argument('--dat', type=Path, action='append', default=[],
+                    help='No-Intro .dat with the games\' names, for --art-set (can be given more than once)')
+    ap.add_argument('--roms', type=Path, help='folder of games (searched recursively), to match labels '
+                    'by ROM footer and checksum too, whatever the files are called')
     ap.add_argument('-o', '--out', type=Path, default=Path('LABELS.BIN'))
     args = ap.parse_args()
+    if not args.labels and not args.art_set:
+        ap.error('give --labels, --art-set, or both')
 
-    pics = {}
-    for p in sorted(args.labels.iterdir()):
-        if p.suffix.lower() in PIC_EXTS:
-            pics.setdefault(p.stem.lower(), p)
-    if not pics:
+    by_name = {}
+    if args.labels:
+        for p in sorted(args.labels.iterdir()):
+            if p.suffix.lower() in PIC_EXTS:
+                by_name.setdefault(p.stem.lower(), p)
+    by_crc = art_set_pictures(args.art_set) if args.art_set else {}
+    if args.art_set and not by_crc:
+        sys.exit(f'No CRC32-named pictures in {args.art_set}')
+    if not by_name and not by_crc:
         sys.exit(f'No pictures in {args.labels}')
+    dat_names = read_dats(args.dat)
 
     labels, keys, by_pic = [], {}, {}
 
@@ -118,15 +169,26 @@ def main():
             return
         keys[key] = n
 
-    for stem, pic in pics.items():
+    # Pictures named after games: their name.
+    for pic in by_name.values():
         add(name_key(pic.stem), label_for(pic), pic.name)
 
+    # Art set: the No-Intro names of each checksum it has a picture for.
+    named = 0
+    for crc, pic in sorted(by_crc.items()):
+        for stem in dat_names.get(crc, []):
+            add(name_key(stem), label_for(pic), stem)
+            named += 1
+
+    # Games on hand: footer and file name, found by name or by checksum.
     matched = 0
     if args.roms:
         for rom in sorted(args.roms.rglob('*')):
             if rom.suffix.lower() not in ROM_EXTS:
                 continue
-            pic = pics.get(rom.stem.lower())
+            pic = by_name.get(rom.stem.lower())
+            if pic is None and by_crc:
+                pic = by_crc.get(rom_crc(rom))
             if pic is None:
                 continue
             k = footer_key(rom)
@@ -137,6 +199,8 @@ def main():
             add(name_key(rom.stem), label_for(pic), rom.name)
             matched += 1
 
+    if not labels:
+        sys.exit('No labels matched any game; check --dat or --roms')
     if len(keys) > 0xFFFF or len(labels) > 0xFFFF:
         sys.exit('Too many labels for one pack')
     table = sorted(keys.items())
@@ -148,9 +212,12 @@ def main():
         for data in labels:
             f.write(data)
     size = args.out.stat().st_size
-    print(f'{args.out}: {len(labels)} labels, {len(table)} keys'
-          + (f', {matched} games matched by footer' if args.roms else '')
-          + f', {size // 1024} KB')
+    parts = [f'{len(labels)} labels', f'{len(table)} keys']
+    if by_crc:
+        parts.append(f'{named} No-Intro names')
+    if args.roms:
+        parts.append(f'{matched} of your games matched')
+    print(f'{args.out}: ' + ', '.join(parts) + f', {size // 1024} KB')
 
 
 if __name__ == '__main__':

@@ -101,6 +101,25 @@ def main():
         reds = [c for c in pal[1:] if (c >> 8) >= 0xB and (c & 0xF) <= 0x3]
         assert reds, [hex(c) for c in pal]
 
+        # An art set (pictures named by ROM CRC32) with a No-Intro .dat for names.
+        art = tmp / 'art-set' / 'WS' / 'support-texture'
+        art.mkdir(parents=True)
+        renamed = roms / 'my copy.ws'
+        footer2 = rom(renamed, 9, 9, 0xBEEF)
+        crc = zlib.crc32(renamed.read_bytes())
+        Image.new('RGB', (338, 130), (30, 160, 60)).save(art / f'{crc:08X}.png')
+        dat = tmp / 'ws.dat'
+        dat.write_text('game (\n\tname "Green Game (Japan)"\n\trom ( name "Green Game (Japan).ws" '
+                       f'size 65536 crc {crc:08X} md5 0 sha1 0 )\n)\n')
+        subprocess.run([sys.executable, HERE / 'make_pack.py', '--art-set', tmp / 'art-set', '--dat', dat,
+                        '--roms', roms, '-o', tmp / 'ART.BIN'], check=True)
+        art_pack = (tmp / 'ART.BIN').read_bytes()
+        green = find(art_pack, crc32_like_menu('Green Game (Japan)'.encode(), True) | 0x80000000)
+        assert green >= 0, 'No-Intro name not keyed'
+        assert find(art_pack, crc32_like_menu(footer2, False) & 0x7FFFFFFF) == green, 'footer not keyed'
+        assert find(art_pack, crc32_like_menu('my copy'.encode(), True) | 0x80000000) == green
+        assert struct.unpack_from('<H', art_pack, 10)[0] == 1
+
     print('shelf tools: ok')
 
 
