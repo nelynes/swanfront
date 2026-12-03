@@ -38,7 +38,13 @@ The shelf opens for any folder with `.ws`, `.wsc` or `.pc2` games in it. To get 
 
 ## Labels
 
-Out of the box, each cart shows the game's name on a plain label. For real labels, build a **label pack** on your computer and copy it to `NILESWAN/SHELF/LABELS.BIN` on the card:
+Out of the box, each cart shows the game's name on a plain label. For real labels, unzip the optional **swanfront-labels** download (next to SwanFront in each build and release) to the root of the card. It's built from [slotPlus-art](https://github.com/nelynes/slotPlus-art), and its carts find their labels by their No-Intro file names, like `Final Fantasy IV (Japan).wsc`. The label art belongs to the games' publishers and isn't part of SwanFront or its licence.
+
+To build the same pack yourself, with your own games matched by checksum whatever they're called:
+
+    tools/shelf/build_labels.sh out --roms /path/to/your/games
+
+Or build a pack from your own pictures and copy it to `NILESWAN/SHELF/LABELS.BIN` on the card:
 
     python3 tools/shelf/make_pack.py --labels Labels/WS --roms /path/to/your/games -o LABELS.BIN
 
@@ -54,8 +60,6 @@ It also reads art sets laid out like [slotPlus-art](https://github.com/nelynes/s
         --roms /path/to/your/games -o LABELS.BIN
 
 The `.dat` files are in [libretro-database](https://github.com/libretro/libretro-database/tree/master/metadat/no-intro). Without `--roms`, carts find their labels only when the files keep their No-Intro names.
-
-SwanFront doesn't come with label art.
 
 ## How it works
 
